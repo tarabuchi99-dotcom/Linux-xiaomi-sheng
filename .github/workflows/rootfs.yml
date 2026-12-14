@@ -117,7 +117,7 @@ jobs:
       APT_CACHE_DIR: /opt/apt-cache
       RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
     permissions:
-      contents: read
+      contents: write
       packages: read
     strategy:
       matrix:
