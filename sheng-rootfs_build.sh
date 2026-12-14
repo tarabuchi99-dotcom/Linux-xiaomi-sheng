@@ -133,6 +133,13 @@ mkdir -p /tmp/device-deps
 mv /tmp/libssc_*-1_arm64.deb /tmp/sheng-sensors_20240917-1_arm64.deb /tmp/device-deps/
 dpkg-deb --info /tmp/device-deps/libssc_*-1_arm64.deb
 dpkg-deb --info /tmp/device-deps/sheng-sensors_20240917-1_arm64.deb
+# Remove compiler/toolchain and development headers from the final image.
+# Runtime libraries are installed later as dependencies of the local libssc package.
+apt-get purge -y build-essential git patch meson ninja-build pkg-config \
+  protobuf-compiler libprotobuf-c-dev libglib2.0-dev \
+  libqmi-glib-dev libmbim-glib-dev libqrtr-glib-dev
+apt-get autoremove -y
+apt-get clean
 '
 
 echo "📦 Installing device-specific .deb packages..."
