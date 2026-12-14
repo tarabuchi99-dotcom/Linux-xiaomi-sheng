@@ -68,6 +68,73 @@ chroot rootdir apt install -y \
     network-manager openssh-server \
     wpasupplicant dbus
 
+echo "🧩 Building sheng Qualcomm SSC dependency packages..."
+
+# Build native arm64 packages inside the Debian Trixie rootfs.
+chroot rootdir bash -c '
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  build-essential git patch meson ninja-build pkg-config \
+  protobuf-compiler libprotobuf-c-dev libglib2.0-dev \
+  libqmi-glib-dev libmbim-glib-dev libqrtr-glib-dev
+
+WORK=/tmp/sheng-dependency-build
+rm -rf "$WORK"
+mkdir -p "$WORK"
+
+git clone --depth 1 https://codeberg.org/DylanVanAssche/libssc.git "$WORK/libssc"
+cd "$WORK/libssc"
+
+curl -fsSL https://raw.githubusercontent.com/code002-2/archlinux-sheng/main/patches/wait_for_qmi_service.patch -o "$WORK/wait_for_qmi_service.patch"
+patch -Np1 < "$WORK/wait_for_qmi_service.patch" || true
+if ! grep -qE "for[[:space:]]*\\([^)]*(attempt|tries|retry)|retry|RETRY" src/libssc-client.c; then
+  echo "ERROR: required QRTR readiness retry logic is missing"
+  exit 1
+fi
+
+LIBSSC_VERSION="$(awk "/^[[:space:]]*version:/{gsub(/[^0-9.]/, \"\"); print; exit}" meson.build)"
+test -n "$LIBSSC_VERSION"
+meson setup build --prefix=/usr
+meson compile -C build
+
+PKG="$WORK/libssc-package"
+mkdir -p "$PKG/DEBIAN"
+DESTDIR="$PKG" meson install -C build
+cat > "$PKG/DEBIAN/control" <<EOF
+Package: libssc
+Version: ${LIBSSC_VERSION}-1
+Section: libs
+Priority: optional
+Architecture: arm64
+Depends: libc6, libglib2.0-0t64, libprotobuf-c1, libqmi-glib5, libmbim-glib4, libqrtr-glib0
+Maintainer: sheng-rootfs-builder
+Description: Qualcomm Sensor Core client library for Xiaomi Pad 6S Pro
+EOF
+dpkg-deb --build "$PKG" "/tmp/libssc_${LIBSSC_VERSION}-1_arm64.deb"
+
+git clone --depth 1 https://github.com/ianchb/debian-sheng.git "$WORK/debian-sheng"
+SENSOR_PKG="$WORK/sheng-sensors-package"
+mkdir -p "$SENSOR_PKG/DEBIAN"
+cp -a "$WORK/debian-sheng/sheng-sensors-files/usr" "$SENSOR_PKG/"
+cat > "$SENSOR_PKG/DEBIAN/control" <<EOF
+Package: sheng-sensors
+Version: 20240917-1
+Section: admin
+Priority: optional
+Architecture: arm64
+Depends: systemd
+Maintainer: sheng-rootfs-builder
+Description: Qualcomm SSC sensor registry and configuration for Xiaomi Pad 6S Pro
+EOF
+dpkg-deb --build "$SENSOR_PKG" /tmp/sheng-sensors_20240917-1_arm64.deb
+mkdir -p /tmp/device-deps
+mv /tmp/libssc_*-1_arm64.deb /tmp/sheng-sensors_20240917-1_arm64.deb /tmp/device-deps/
+dpkg-deb --info /tmp/device-deps/libssc_*-1_arm64.deb
+dpkg-deb --info /tmp/device-deps/sheng-sensors_20240917-1_arm64.deb
+'
+
 echo "📦 Installing device-specific .deb packages..."
 
 # Copy semua .deb ke rootfs
@@ -77,18 +144,12 @@ wget https://github.com/ianchb/xiaomi-sheng-fingerprint/releases/download/v0.1.4
 wget https://github.com/ianchb/xiaomi-sheng-keyboard-helper/releases/download/v0.2.0/xiaomi-sheng-keyboard-helper_0.2.0_arm64.deb
 cp *.deb rootdir/tmp/
 
-# Install dependency dulu (biar aman)
-chroot rootdir apt install -y \
-    libglib2.0-0 \
-    libprotobuf-c1 \
-    libqmi-glib5 \
-    libmbim-glib4 || true
-
-# Install satu per satu (biar gampang debug kalau gagal)
-# debug
+# Place locally-built dependency packages alongside the upstream driver packages.
+cp rootdir/tmp/device-deps/*.deb rootdir/tmp/
 ls -lah rootdir/tmp/
 
-chroot rootdir bash -c 'apt update && apt install -y --allow-downgrades -o Dpkg::Options::="--force-overwrite" /tmp/*.deb' || exit 1
+# Install all local packages with strict dependency resolution.
+chroot rootdir bash -c 'apt-get update && apt-get install -y --allow-downgrades -o Dpkg::Options::="--force-overwrite" /tmp/*.deb' || exit 1
 
 echo "✅ All custom .deb installed"
 
