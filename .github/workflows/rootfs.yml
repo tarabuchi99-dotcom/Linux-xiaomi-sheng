@@ -21,7 +21,7 @@ on:
           - desktop-only
         required: true
         type: choice
-        default: "all"
+        default: "desktop-only"
       skip_release:
         description: "GitHub Release"
         required: false
@@ -138,7 +138,7 @@ jobs:
             curl
           echo "✅ 工具安装完成"
 
-            - name: "📥 Download kernel bundle"
+      - name: "📥 Download kernel bundle"
         run: |
           KERNEL_VER="${{ needs.prepare-release.outputs.kernel_version }}"
           RELEASE_TAG="kernel-$KERNEL_VER"
