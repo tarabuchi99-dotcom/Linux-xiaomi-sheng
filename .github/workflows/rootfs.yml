@@ -14,7 +14,7 @@ on:
       password:
         description: "Password for the new user"
         required: true
-        default: "147147"
+        default: ""
       build_type:
         description: "Type"
         options:
@@ -177,8 +177,14 @@ jobs:
         run: |
           DISTRO="${{ matrix.distro }}"
           USERNAME="${{ github.event.inputs.username }}"
-          PASSWORD="${{ github.event.inputs.password }}"
           KERNEL_VER="${{ needs.prepare-release.outputs.kernel_version }}"
+          BUILD_PASSWORD="${{ github.event.inputs.password }}"
+          if [[ -z "$BUILD_PASSWORD" ]]; then
+            echo "❌ 请在运行工作流时设置非空密码。"
+            exit 1
+          fi
+          echo "::add-mask::$BUILD_PASSWORD"
+          PASSWORD="$BUILD_PASSWORD"
 
           echo "========================================"
           echo "开始构建 RootFS"
