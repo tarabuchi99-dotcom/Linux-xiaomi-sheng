@@ -84,7 +84,27 @@ WORK=/tmp/sheng-dependency-build
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-git clone --depth 1 https://codeberg.org/DylanVanAssche/libssc.git "$WORK/libssc"
+clone_with_retry() {
+  local url="$1"
+  local destination="$2"
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    rm -rf "$destination"
+    echo "Fetching $url (attempt $attempt/5)"
+    if GIT_TERMINAL_PROMPT=0 git -c http.version=HTTP/1.1 \
+      -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+      clone --depth 1 "$url" "$destination"; then
+      return 0
+    fi
+    if [ "$attempt" -lt 5 ]; then
+      sleep $((attempt * 8))
+    fi
+  done
+  echo "ERROR: unable to fetch $url after 5 attempts"
+  return 1
+}
+
+clone_with_retry https://codeberg.org/DylanVanAssche/libssc.git "$WORK/libssc"
 cd "$WORK/libssc"
 
 curl -fsSL https://raw.githubusercontent.com/code002-2/archlinux-sheng/main/patches/wait_for_qmi_service.patch -o "$WORK/wait_for_qmi_service.patch"
@@ -114,7 +134,7 @@ Description: Qualcomm Sensor Core client library for Xiaomi Pad 6S Pro
 EOF
 dpkg-deb --build "$PKG" "/tmp/libssc_${LIBSSC_VERSION}-1_arm64.deb"
 
-git clone --depth 1 https://github.com/ianchb/debian-sheng.git "$WORK/debian-sheng"
+clone_with_retry https://github.com/ianchb/debian-sheng.git "$WORK/debian-sheng"
 SENSOR_PKG="$WORK/sheng-sensors-package"
 mkdir -p "$SENSOR_PKG/DEBIAN"
 cp -a "$WORK/debian-sheng/sheng-sensors-files/usr" "$SENSOR_PKG/"
