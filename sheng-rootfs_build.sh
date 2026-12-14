@@ -77,7 +77,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   build-essential git patch meson ninja-build pkg-config \
-  protobuf-compiler libprotobuf-c-dev libglib2.0-dev \
+  protobuf-compiler libprotobuf-c-dev libglib2.0-dev python3-dev \
   libqmi-glib-dev libmbim-glib-dev libqrtr-glib-dev
 
 WORK=/tmp/sheng-dependency-build
