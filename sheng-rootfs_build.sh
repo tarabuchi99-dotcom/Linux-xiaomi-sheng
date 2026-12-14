@@ -94,7 +94,7 @@ if ! grep -qE "for[[:space:]]*\\([^)]*(attempt|tries|retry)|retry|RETRY" src/lib
   exit 1
 fi
 
-LIBSSC_VERSION="$(awk "/^[[:space:]]*version:/{gsub(/[^0-9.]/, \"\"); print; exit}" meson.build)"
+LIBSSC_VERSION="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*["\x27]?([0-9]+(\.[0-9]+)*)["\x27]?.*/\1/p' meson.build | head -n1)"
 test -n "$LIBSSC_VERSION"
 meson setup build --prefix=/usr
 meson compile -C build
